@@ -14,8 +14,12 @@ export async function api<T>(path: string, options: RequestInit = {}): Promise<T
   });
 
   if (!response.ok) {
+    if (response.status === 401 && path !== "/auth/login") {
+      throw new Error("Сессия истекла. Войдите заново и повторите действие. Данные не сохранены.");
+    }
     const error = await response.json().catch(() => ({ detail: "Ошибка API" }));
-    throw new Error(error.detail ?? "Ошибка API");
+    const detail = error.detail;
+    throw new Error(typeof detail === "string" ? detail : Array.isArray(detail) ? detail.map((item: { msg?: string }) => item.msg ?? "Некорректное поле").join("; ") : "Не удалось выполнить запрос. Попробуйте ещё раз.");
   }
 
   if (response.status === 204) {

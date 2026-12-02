@@ -13,8 +13,9 @@ export function ParticipantForm({ onDone }: { onDone: () => void }) {
   const [fullName, setFullName] = useState("");
   const [phone, setPhone] = useState("");
   const [comment, setComment] = useState("");
+  const [validationError, setValidationError] = useState<string | null>(null);
   const mutation = useMutation({
-    mutationFn: () => participantService.create({ full_name: fullName, phone, comment, is_active: true }),
+    mutationFn: () => participantService.create({ full_name: fullName.trim(), phone: phone.trim(), comment: comment.trim(), is_active: true }),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["participants"] });
       onDone();
@@ -22,13 +23,20 @@ export function ParticipantForm({ onDone }: { onDone: () => void }) {
   });
 
   return (
-    <form className="space-y-4" onSubmit={(event) => submit(event, mutation.mutate)}>
+    <form className="space-y-4" noValidate onSubmit={(event) => {
+      event.preventDefault();
+      if (!fullName.trim()) { setValidationError("Введите ФИО участника."); return; }
+      setValidationError(null);
+      if (!mutation.isPending) mutation.mutate();
+    }}>
       <Field label="ФИО" value={fullName} onChange={setFullName} required />
       <Field label="Телефон" value={phone} onChange={setPhone} />
       <label className="block text-sm font-medium text-slate-700">
         Комментарий
         <textarea className="textarea mt-1" value={comment} onChange={(event) => setComment(event.target.value)} />
       </label>
+      {validationError || mutation.error ? <div role="alert" className="rounded-md border border-red-200 bg-red-50 p-3 text-sm text-coral">{validationError ?? (mutation.error instanceof Error ? mutation.error.message : "Не удалось создать участника. Попробуйте ещё раз.")}</div> : null}
+      {mutation.error?.message.includes("Сессия истекла") ? <a className="btn-secondary w-full" href={`${import.meta.env.BASE_URL}login`}>Войти заново</a> : null}
       <SubmitButton label="Создать участника" pending={mutation.isPending} />
     </form>
   );
