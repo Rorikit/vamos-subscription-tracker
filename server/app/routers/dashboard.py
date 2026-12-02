@@ -1,3 +1,6 @@
+from datetime import datetime, timedelta, timezone
+from decimal import Decimal
+
 from fastapi import APIRouter, Depends
 from sqlalchemy.orm import Session, joinedload
 
@@ -6,6 +9,14 @@ from app.models import Membership, Visit
 from app.services.finance import get_summary
 
 router = APIRouter(prefix="/dashboard", tags=["dashboard"])
+
+
+@router.get("/today")
+def today_summary(db: Session = Depends(get_db)):
+    moscow = timezone(timedelta(hours=3))
+    day = datetime.now(moscow).date()
+    summary = get_summary(db, date_from=day, date_to=day)
+    return {"date": day.isoformat(), "income": summary["income_total"], "expenses": Decimal(summary["extra_expenses_total"]) + Decimal(summary["teacher_earnings_total"])}
 
 
 @router.get("")

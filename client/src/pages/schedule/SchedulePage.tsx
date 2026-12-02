@@ -49,6 +49,7 @@ export function SchedulePage() {
   const [selectedEvent, setSelectedEvent] = useState<ScheduleEvent | null>(null);
   const [completeEvent, setCompleteEvent] = useState<ScheduleEvent | null>(null);
   const [drawerError, setDrawerError] = useState<string | null>(null);
+  const [actionNotice, setActionNotice] = useState<string | null>(null);
   const [addingTo, setAddingTo] = useState<ScheduleEvent | null>(null);
 
   const range = useMemo(() => getRange(anchorDate, mode), [anchorDate, mode]);
@@ -80,9 +81,13 @@ export function SchedulePage() {
     mutationFn: (eventId: number) => scheduleService.cancel(eventId),
     onMutate: () => {
       setDrawerError(null);
+      setActionNotice(null);
     },
-    onSuccess: (event) => {
+    onSuccess: (event, _eventId, _context) => {
       setDrawerError(null);
+      setActionNotice(event.status === "scheduled"
+        ? "Проведение отменено. Занятие снова запланировано, списания и начисления отменены."
+        : "Занятие отменено.");
       queryClient.invalidateQueries();
       setSelectedEvent(event);
     },
@@ -185,16 +190,16 @@ export function SchedulePage() {
       <Modal title={editorEvent === "new" ? "Создать занятие" : "Редактировать занятие"} open={editorEvent !== null} onClose={() => setEditorEvent(null)}>
         <ScheduleEventForm event={editorEvent && editorEvent !== "new" ? editorEvent : undefined} anchorDate={anchorDate} draft={eventDraft} onDone={() => { setEditorEvent(null); setEventDraft(null); queryClient.invalidateQueries({ queryKey: ["schedule-events"] }); }} />
       </Modal>
-      <EventDrawer open={selectedEvent !== null} onClose={() => setSelectedEvent(null)}>
+      <EventDrawer open={selectedEvent !== null} onClose={() => { setSelectedEvent(null); setActionNotice(null); }}>
         {selectedEvent ? (
           <EventCard
             event={selectedEvent}
+            notice={actionNotice}
             error={drawerError}
             deleting={deleteMutation.isPending}
             cancelling={cancelMutation.isPending}
             onEdit={() => { setEditorEvent(selectedEvent); setSelectedEvent(null); }}
             onAdd={() => { setAddingTo(selectedEvent); setSelectedEvent(null); }}
-            onMove={() => { setEditorEvent(selectedEvent); setSelectedEvent(null); }}
             onDelete={() => deleteMutation.mutate(selectedEvent.id)}
             onCancel={() => cancelMutation.mutate(selectedEvent.id)}
             onComplete={() => { setCompleteEvent(selectedEvent); setSelectedEvent(null); }}
@@ -462,24 +467,24 @@ function ParticipantChoice({ participant, checked, onToggle }: { participant: Pa
 
 function EventCard({
   event,
+  notice,
   error,
   deleting,
   cancelling,
   onEdit,
   onAdd,
-  onMove,
   onDelete,
   onCancel,
   onComplete,
   onReturn,
 }: {
   event: ScheduleEvent;
+  notice: string | null;
   error: string | null;
   deleting: boolean;
   cancelling: boolean;
   onEdit: () => void;
   onAdd: () => void;
-  onMove: () => void;
   onDelete: () => void;
   onCancel: () => void;
   onComplete: () => void;
@@ -493,10 +498,11 @@ function EventCard({
 
   useEffect(() => {
     setConfirmAction(null);
-  }, [event.id]);
+  }, [event.id, event.status]);
 
   return (
     <div className="space-y-4">
+      {notice ? <div role="status" aria-live="polite" className="rounded-md border border-emerald-200 bg-emerald-50 p-3 text-sm font-medium text-emerald-800">{notice}</div> : null}
       <div>
         <div className="text-xl font-bold text-ink">{event.title}</div>
         <div className="text-sm text-slate-500">{timeRange(event.starts_at, event.ends_at)} · {event.teacher?.full_name} · {eventTypeLabels[event.event_type]}</div>
@@ -528,7 +534,6 @@ function EventCard({
             <button className="btn-primary" onClick={onComplete}><CheckCircle2 size={17} /> Отметить проведение</button>
             <button className="btn-secondary" onClick={onAdd}>Добавить участника</button>
             <button className="btn-secondary" onClick={onEdit}>Редактировать</button>
-            <button className="btn-secondary" onClick={onMove}>Перенести</button>
           </>
         ) : null}
         {canCancel ? (
