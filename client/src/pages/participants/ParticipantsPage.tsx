@@ -13,11 +13,15 @@ import { useDebouncedValue } from "../../shared/ui/useDebouncedValue";
 export function ParticipantsPage() {
   const [modal, setModal] = useState<"participant" | "membership" | null>(null);
   const [search, setSearch] = useState("");
+  const [page, setPage] = useState(0);
   const debouncedSearch = useDebouncedValue(search, 300);
   const { data, isLoading } = useQuery({
     queryKey: ["participants", debouncedSearch],
     queryFn: () => participantService.list(debouncedSearch),
+    staleTime: 30_000,
   });
+  const pageCount = Math.max(1, Math.ceil((data?.length ?? 0) / 50));
+  const currentPage = Math.min(page, pageCount - 1);
 
   return (
     <div className="space-y-6">
@@ -27,7 +31,7 @@ export function ParticipantsPage() {
           <p className="mt-1 text-sm text-slate-500">Карточки участников, активные абонементы и быстрые действия.</p>
         </div>
         <div className="flex gap-2">
-          <button className="btn-secondary" onClick={() => setModal("membership")}><Ticket size={18} /> Создать абонемент</button>
+          <button className="btn-primary" onClick={() => setModal("membership")}><Ticket size={18} /> Создать абонемент</button>
           <button className="btn-primary" onClick={() => setModal("participant")}><UserPlus size={18} /> Создать участника</button>
         </div>
       </div>
@@ -37,7 +41,7 @@ export function ParticipantsPage() {
             className="input max-w-md"
             placeholder="Поиск по ФИО или телефону"
             value={search}
-            onChange={(event) => setSearch(event.target.value)}
+            onChange={(event) => { setSearch(event.target.value); setPage(0); }}
           />
         </div>
         <table className="w-full">
@@ -47,7 +51,7 @@ export function ParticipantsPage() {
           <tbody>
             {isLoading ? <tr><td className="td" colSpan={6}>Загрузка...</td></tr> : null}
             {!isLoading && data?.length === 0 ? <tr><td className="td text-center text-slate-500" colSpan={6}>Участники не найдены</td></tr> : null}
-            {data?.map((participant) => (
+            {data?.slice(currentPage * 50, (currentPage + 1) * 50).map((participant) => (
               <tr key={participant.id}>
                 <td className="td font-semibold text-ink">{participant.full_name}</td>
                 <td className="td">{participant.phone}</td>
@@ -61,6 +65,13 @@ export function ParticipantsPage() {
             ))}
           </tbody>
         </table>
+        <div className="flex items-center justify-between border-t border-slate-100 p-4 text-sm text-slate-500">
+          <span>Всего: {data?.length ?? 0} · Страница {currentPage + 1} из {pageCount}</span>
+          <div className="flex gap-2">
+            <button className="btn-secondary" disabled={currentPage === 0} onClick={() => setPage(currentPage - 1)}>Назад</button>
+            <button className="btn-secondary" disabled={currentPage + 1 >= pageCount} onClick={() => setPage(currentPage + 1)}>Далее</button>
+          </div>
+        </div>
       </section>
       <Modal title="Создать участника" open={modal === "participant"} onClose={() => setModal(null)}>
         <ParticipantForm onDone={() => setModal(null)} />

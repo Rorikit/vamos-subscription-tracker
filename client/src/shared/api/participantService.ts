@@ -7,4 +7,5 @@ export const participantService = {
   create: (payload: Partial<Participant>) => api<Participant>("/participants", { method: "POST", body: JSON.stringify(payload) }),
   update: (id: number, payload: Partial<Participant>) =>
     api<Participant>(`/participants/${id}`, { method: "PATCH", body: JSON.stringify(payload) }),
+  remove: (id: number) => api<Participant>(`/participants/${id}`, { method: "DELETE" }),
 };

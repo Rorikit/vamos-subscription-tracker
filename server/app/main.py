@@ -132,6 +132,13 @@ def migrate_local_sqlite(db) -> None:
     inspector = inspect(bind)
     table_names = inspector.get_table_names()
 
+    if "participants" in table_names:
+        columns = {column["name"] for column in inspector.get_columns("participants")}
+        if "is_hidden" not in columns:
+            db.execute(text("alter table participants add column is_hidden boolean default 0"))
+            db.execute(text("create index if not exists ix_participants_is_hidden on participants (is_hidden)"))
+            db.commit()
+
     if "membership_types" in table_names:
         columns = {column["name"] for column in inspector.get_columns("membership_types")}
         for column_name in ("cash_price", "card_price"):

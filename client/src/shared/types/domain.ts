@@ -7,6 +7,7 @@ export type Participant = {
   phone: string | null;
   comment: string | null;
   is_active: boolean;
+  is_hidden: boolean;
   created_at: string;
   updated_at: string;
 };

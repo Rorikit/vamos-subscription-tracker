@@ -24,6 +24,7 @@ class ParticipantUpdate(BaseModel):
 
 class ParticipantRead(ParticipantBase, ApiModel):
     id: int
+    is_hidden: bool = False
     created_at: datetime
     updated_at: datetime
 

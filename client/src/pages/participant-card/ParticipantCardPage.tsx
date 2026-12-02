@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useParams } from "react-router-dom";
-import { Pause, Play, Ticket, XCircle } from "lucide-react";
+import { Link, useNavigate, useParams } from "react-router-dom";
+import { Pause, Play, Ticket, Trash2, X, XCircle } from "lucide-react";
 
 import { membershipService } from "../../shared/api/membershipService";
 import { participantService } from "../../shared/api/participantService";
@@ -14,6 +14,7 @@ import { StatusBadge } from "../../shared/ui/StatusBadge";
 
 export function ParticipantCardPage() {
   const id = Number(useParams().id);
+  const navigate = useNavigate();
   const queryClient = useQueryClient();
   const [modal, setModal] = useState<"membership" | null>(null);
   const [membershipError, setMembershipError] = useState<string | null>(null);
@@ -45,6 +46,13 @@ export function ParticipantCardPage() {
     },
   });
   const cancelVisit = useMutation({ mutationFn: visitService.cancel, onSuccess: () => queryClient.invalidateQueries() });
+  const removeParticipant = useMutation({
+    mutationFn: () => participantService.remove(id),
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: ["participants"] });
+      navigate("/participants");
+    },
+  });
 
   return (
     <div className="space-y-6">
@@ -53,9 +61,12 @@ export function ParticipantCardPage() {
           <h1 className="text-2xl font-bold text-ink">{participant.data?.full_name ?? "Карточка участника"}</h1>
           <p className="mt-1 text-sm text-slate-500">{participant.data?.phone} {participant.data?.comment ? ` / ${participant.data.comment}` : ""}</p>
         </div>
-        <button className="btn-secondary" onClick={() => setModal("membership")}>
+        <div className="flex items-center gap-3">
+        <button className="btn-primary" onClick={() => setModal("membership")}>
           <Ticket size={18} /> {activeMembership ? "Редактировать абонемент" : "Создать абонемент"}
         </button>
+        <Link className="btn-secondary h-10 w-10 px-0" to="/participants" aria-label="Вернуться к участникам" title="Вернуться к участникам"><X size={20} /></Link>
+        </div>
       </div>
 
       <div className="grid grid-cols-4 gap-4">
@@ -161,6 +172,12 @@ export function ParticipantCardPage() {
         </section>
       </div>
 
+      <div className="border-t border-slate-200 pt-5">
+        <button className="btn-danger" disabled={removeParticipant.isPending || !participant.data} onClick={() => {
+          if (window.confirm("Удалить участника из списка? Данные, абонементы и история останутся в базе.")) removeParticipant.mutate();
+        }}><Trash2 size={18} /> {removeParticipant.isPending ? "Удаление..." : "Удалить участника"}</button>
+        {removeParticipant.isError ? <p role="alert" className="mt-3 text-sm text-coral">{removeParticipant.error instanceof Error ? removeParticipant.error.message : "Не удалось удалить участника"}</p> : null}
+      </div>
       <Modal title={activeMembership ? "Редактировать абонемент" : "Создать абонемент"} open={modal === "membership"} onClose={() => setModal(null)}>
         <MembershipForm participantId={id} membership={activeMembership} onDone={() => setModal(null)} />
       </Modal>
