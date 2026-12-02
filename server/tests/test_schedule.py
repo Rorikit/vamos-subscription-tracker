@@ -181,9 +181,9 @@ class ScheduleEventTest(unittest.TestCase):
 
         cancelled = cancel_event(self.db, event.id)
 
-        self.assertEqual(cancelled.status, ScheduleEventStatus.CANCELLED)
+        self.assertEqual(cancelled.status, ScheduleEventStatus.SCHEDULED)
         self.assertIsNone(cancelled.completed_at)
-        self.assertTrue(all(item.attendance_status == "cancelled" for item in cancelled.participants))
+        self.assertTrue(all(item.attendance_status == "planned" for item in cancelled.participants))
         self.assertTrue(all(item.visit.is_cancelled for item in cancelled.participants if item.visit))
         self.db.refresh(first_membership)
         self.db.refresh(second_membership)

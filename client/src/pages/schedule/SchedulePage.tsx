@@ -35,6 +35,7 @@ const attendanceLabels: Record<AttendanceStatus, string> = {
 };
 
 const teacherPalette = ["#159895", "#4361ee", "#ef476f", "#f59e0b", "#8b5cf6", "#0f766e"];
+const categoryColors: Record<ScheduleEventType, string> = { group: "#159895", individual: "#4361ee", course: "#d97706", other: "#64748b" };
 
 export function SchedulePage() {
   const queryClient = useQueryClient();
@@ -48,6 +49,7 @@ export function SchedulePage() {
   const [selectedEvent, setSelectedEvent] = useState<ScheduleEvent | null>(null);
   const [completeEvent, setCompleteEvent] = useState<ScheduleEvent | null>(null);
   const [drawerError, setDrawerError] = useState<string | null>(null);
+  const [addingTo, setAddingTo] = useState<ScheduleEvent | null>(null);
 
   const range = useMemo(() => getRange(anchorDate, mode), [anchorDate, mode]);
   const filters = {
@@ -191,6 +193,7 @@ export function SchedulePage() {
             deleting={deleteMutation.isPending}
             cancelling={cancelMutation.isPending}
             onEdit={() => { setEditorEvent(selectedEvent); setSelectedEvent(null); }}
+            onAdd={() => { setAddingTo(selectedEvent); setSelectedEvent(null); }}
             onMove={() => { setEditorEvent(selectedEvent); setSelectedEvent(null); }}
             onDelete={() => deleteMutation.mutate(selectedEvent.id)}
             onCancel={() => cancelMutation.mutate(selectedEvent.id)}
@@ -199,6 +202,9 @@ export function SchedulePage() {
           />
         ) : null}
       </EventDrawer>
+      <Modal title="Добавить участника" open={addingTo !== null} onClose={() => setAddingTo(null)}>
+        {addingTo ? <AddParticipantForm event={addingTo} onDone={() => { setAddingTo(null); queryClient.invalidateQueries({ queryKey: ["schedule-events"] }); }} /> : null}
+      </Modal>
       <Modal title="Отметить проведение занятия" open={completeEvent !== null} onClose={() => setCompleteEvent(null)}>
         {completeEvent ? <CompleteEventForm event={completeEvent} onDone={(event) => { setCompleteEvent(null); setSelectedEvent(event); queryClient.invalidateQueries({ queryKey: ["schedule-events"] }); }} /> : null}
       </Modal>
@@ -223,7 +229,7 @@ function CalendarCanvas({ mode, start, events, teacherColor, onOpen, onCreate }:
           const dayEvents = events.filter((event) => sameDay(new Date(event.starts_at), day)).sort((a, b) => a.starts_at.localeCompare(b.starts_at));
           return (
             <div key={day.toISOString()} className="space-y-2 p-3">
-              {dayEvents.map((event) => <EventPill key={event.id} event={event} color={event.color || teacherColor(event.teacher_id)} onOpen={onOpen} />)}
+              {dayEvents.map((event) => <EventPill key={event.id} event={event} color={categoryColors[event.event_type]} onOpen={onOpen} />)}
               <div className="grid grid-cols-2 gap-2">
                 {slots.map(({ hour, minute }) => {
                   const slot = new Date(day);
@@ -256,7 +262,7 @@ function MonthView({ start, events, teacherColor, onOpen, onCreate }: { start: D
             <div key={day.toISOString()} className={`min-h-32 border-t border-r border-slate-100 p-2 text-left ${day.getMonth() === start.getMonth() ? "bg-white" : "bg-slate-50/60"}`}>
               <button className={`mb-2 text-sm font-bold ${sameDay(day, new Date()) ? "text-mint" : "text-ink"}`} onClick={() => onCreate(day)}>{day.getDate()}</button>
               <div className="space-y-1">
-                {shown.map((event) => <EventPill key={event.id} compact event={event} color={event.color || teacherColor(event.teacher_id)} onOpen={onOpen} />)}
+                {shown.map((event) => <EventPill key={event.id} compact event={event} color={categoryColors[event.event_type]} onOpen={onOpen} />)}
                 {dayEvents.length > shown.length ? <div className="text-xs font-semibold text-slate-500">Еще {dayEvents.length - shown.length}</div> : null}
               </div>
             </div>
@@ -283,21 +289,22 @@ function EventPill({ event, color, compact = false, onOpen }: { event: ScheduleE
 
 function ScheduleEventForm({ event, anchorDate, draft, onDone }: { event?: ScheduleEvent; anchorDate: string; draft?: EventDraft | null; onDone: () => void }) {
   const queryClient = useQueryClient();
-  const [title, setTitle] = useState(event?.title ?? "");
   const [date, setDate] = useState(event ? formatDateInput(new Date(event.starts_at)) : draft?.date ?? anchorDate);
   const [startTime, setStartTime] = useState(event ? formatTimeInput(new Date(event.starts_at)) : draft?.startTime ?? "10:00");
   const [endTime, setEndTime] = useState(event ? formatTimeInput(new Date(event.ends_at)) : draft?.endTime ?? "11:00");
   const [teacherId, setTeacherId] = useState(event?.teacher_id.toString() ?? "");
   const [eventType, setEventType] = useState<ScheduleEventType>(event?.event_type ?? "group");
   const [location, setLocation] = useState(event?.location ?? "");
-  const [description, setDescription] = useState(event?.description ?? "");
-  const [color, setColor] = useState(event?.color ?? "#159895");
   const [participantIds, setParticipantIds] = useState<number[]>(event?.participants.map((item) => item.participant_id) ?? []);
   const [participantSearch, setParticipantSearch] = useState("");
   const debouncedSearch = useDebouncedValue(participantSearch, 300);
   const teachers = useQuery({ queryKey: ["teachers"], queryFn: teacherService.list });
   const participants = useQuery({ queryKey: ["participants", "schedule-form", debouncedSearch], queryFn: () => participantService.list(debouncedSearch) });
   const startsAt = useMemo(() => toIsoDateTime(date, startTime), [date, startTime]);
+  const teacherName = teachers.data?.find((teacher) => String(teacher.id) === teacherId)?.full_name ?? "";
+  const title = `${teacherName.split(" ")[0]} · ${startTime}–${endTime}`;
+  const color = categoryColors[eventType];
+  const description = event?.description ?? "";
   const endsAt = useMemo(() => toIsoDateTime(date, endTime), [date, endTime]);
   const timeIsValid = Boolean(startsAt && endsAt && new Date(endsAt).getTime() > new Date(startsAt).getTime());
   const conflictCheck = useQuery({
@@ -334,7 +341,6 @@ function ScheduleEventForm({ event, anchorDate, draft, onDone }: { event?: Sched
   const selectedParticipants = participants.data?.filter((participant) => participantIds.includes(participant.id)) ?? [];
   const activeTeacher = teachers.data?.find((teacher) => String(teacher.id) === teacherId);
   const validationIssues = [
-    !title.trim() ? "Введите название занятия." : null,
     !teacherId ? "Выберите преподавателя." : null,
     teacherId && !activeTeacher ? "Выбранный преподаватель не найден в списке." : null,
     activeTeacher && !activeTeacher.is_active ? "Выбранный преподаватель отключен. Выберите активного преподавателя." : null,
@@ -361,7 +367,6 @@ function ScheduleEventForm({ event, anchorDate, draft, onDone }: { event?: Sched
 
   return (
     <form className="space-y-4" onSubmit={submit}>
-      <Field label="Название занятия" value={title} onChange={setTitle} required />
       <div className="grid grid-cols-3 gap-3">
         <Field label="Дата" value={date} onChange={setDate} type="date" required />
         <Field label="Начало" value={startTime} onChange={setStartTime} type="time" step="1800" required />
@@ -384,8 +389,6 @@ function ScheduleEventForm({ event, anchorDate, draft, onDone }: { event?: Sched
         </select>
       </label>
       <Field label="Место" value={location} onChange={setLocation} />
-      <Field label="Описание" value={description} onChange={setDescription} />
-      <Field label="Цвет" value={color} onChange={setColor} type="color" />
       <div>
         <label className="block text-sm font-medium text-slate-700">
           Участники
@@ -427,6 +430,24 @@ function ValidationPanel({ issues, warnings, checking }: { issues: string[]; war
   );
 }
 
+function AddParticipantForm({ event, onDone }: { event: ScheduleEvent; onDone: () => void }) {
+  const [search, setSearch] = useState("");
+  const [selected, setSelected] = useState("");
+  const term = useDebouncedValue(search, 300);
+  const participants = useQuery({ queryKey: ["participants", "add-to-event", term], queryFn: () => participantService.list(term), staleTime: 30_000 });
+  const mutation = useMutation({ mutationFn: () => scheduleService.addParticipant(event.id, Number(selected)), onSuccess: onDone });
+  return <form className="space-y-4" onSubmit={(e) => { e.preventDefault(); mutation.mutate(); }}>
+    <input aria-label="Поиск участника" className="input" placeholder="Поиск по ФИО или телефону" value={search} onChange={(e) => setSearch(e.target.value)} />
+    <div className="max-h-64 overflow-auto">
+      {participants.data?.filter((p) => !event.participants.some((item) => item.participant_id === p.id)).map((p) => <label key={p.id} className="flex items-center gap-3 p-2 text-sm"><input type="radio" name="participant" checked={selected === String(p.id)} onChange={() => setSelected(String(p.id))} />{p.full_name}</label>)}
+      {participants.isLoading ? <p>Загрузка...</p> : participants.data?.length === 0 ? <p>Участники не найдены</p> : null}
+    </div>
+    {participants.isError ? <p role="alert" className="text-coral">Не удалось загрузить участников</p> : null}
+    {mutation.error ? <p role="alert" className="text-coral">{mutation.error.message}</p> : null}
+    <button className="btn-primary w-full" disabled={!selected || mutation.isPending}>{mutation.isPending ? "Добавление..." : "Добавить участника"}</button>
+  </form>;
+}
+
 function ParticipantChoice({ participant, checked, onToggle }: { participant: ParticipantListItem; checked: boolean; onToggle: () => void }) {
   return (
     <label className="flex cursor-pointer items-center justify-between gap-3 rounded-md px-2 py-2 hover:bg-slate-50">
@@ -445,6 +466,7 @@ function EventCard({
   deleting,
   cancelling,
   onEdit,
+  onAdd,
   onMove,
   onDelete,
   onCancel,
@@ -456,6 +478,7 @@ function EventCard({
   deleting: boolean;
   cancelling: boolean;
   onEdit: () => void;
+  onAdd: () => void;
   onMove: () => void;
   onDelete: () => void;
   onCancel: () => void;
@@ -503,7 +526,7 @@ function EventCard({
         {event.status === "scheduled" ? (
           <>
             <button className="btn-primary" onClick={onComplete}><CheckCircle2 size={17} /> Отметить проведение</button>
-            <button className="btn-secondary" onClick={onEdit}>Добавить участника</button>
+            <button className="btn-secondary" onClick={onAdd}>Добавить участника</button>
             <button className="btn-secondary" onClick={onEdit}>Редактировать</button>
             <button className="btn-secondary" onClick={onMove}>Перенести</button>
           </>
@@ -670,8 +693,8 @@ function EventDrawer({ open, onClose, children }: { open: boolean; onClose: () =
   }, [open, onClose]);
   if (!open) return null;
   return (
-    <div className="fixed inset-0 z-50 flex justify-end bg-slate-950/30" onClick={onClose}>
-      <aside className="h-full w-[460px] max-w-[calc(100vw-32px)] overflow-y-auto bg-white p-6 shadow-2xl" onClick={(event) => event.stopPropagation()}>
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/30 p-4" onClick={onClose}>
+      <aside role="dialog" aria-modal="true" aria-label="Занятие" className="max-h-[calc(100vh-32px)] w-[520px] max-w-full overflow-y-auto rounded-lg bg-white p-5 shadow-2xl" onClick={(event) => event.stopPropagation()}>
         <div className="mb-4 flex justify-end">
           <button className="btn-secondary h-9 px-3" onClick={onClose}>Закрыть</button>
         </div>

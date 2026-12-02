@@ -147,10 +147,11 @@ def cancel_event(db: Session, event_id: int) -> ScheduleEvent:
             for participant in event.participants:
                 if participant.visit and not participant.visit.is_cancelled:
                     cancel_visit(db, participant.visit_id, commit=False)
-                participant.attendance_status = AttendanceStatus.CANCELLED
+                participant.attendance_status = AttendanceStatus.PLANNED
+                participant.visit_id = None
                 db.add(participant)
-            event.status = ScheduleEventStatus.CANCELLED
-            event.cancelled_at = datetime.utcnow()
+            event.status = ScheduleEventStatus.SCHEDULED
+            event.cancelled_at = None
             event.completed_at = None
             db.add(event)
             db.commit()
